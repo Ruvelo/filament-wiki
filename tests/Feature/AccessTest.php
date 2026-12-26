@@ -65,6 +65,21 @@ class AccessTest extends TestCase
         $this->assertFalse(PageResource::canDelete($private));
     }
 
+    public function test_only_admins_delete_when_the_wiki_requires_it(): void
+    {
+        $maya = $this->signIn();
+        $page = $this->page('Deploy guide');
+
+        $this->assertTrue(PageResource::canDelete($page));
+
+        config(['wiki.delete_requires_admin' => true]);
+        $this->assertFalse(PageResource::canDelete($page));
+        $this->assertTrue(PageResource::canEdit($page));
+
+        Wiki::grant($page, 'admin', $maya);
+        $this->assertTrue(PageResource::canDelete($page));
+    }
+
     public function test_bulk_delete_skips_pages_the_user_may_not_edit(): void
     {
         $maya = $this->signIn();

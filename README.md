@@ -127,6 +127,7 @@ The panel applies the wiki's [spaces and permissions](https://github.com/Ruvelo/
 
 - **Reading.** A page in a private space, or one made stricter than its space, is only listed, readable and searchable for the people the wiki lets read it (a `view` grant or more, or the `wiki-admin` gate). Anyone else gets a 404, as on the wiki, and the page's title stays out of Recent changes, Wanted pages, What links here and global search.
 - **Editing.** Editing, deleting and restoring a page also need the wiki's `edit` permission on that page. In a private space that takes an `edit` grant; bulk delete skips the pages someone may not delete.
+- **Deleting.** When the wiki sets `'delete_requires_admin' => true` (laravel-wiki 1.4), only wiki admins (an `admin` grant or the `wiki-admin` gate) can delete pages here too.
 - **Spaces.** When a user may add pages to more than one space, the editor shows a *Space* picker; new pages go to the wiki's default space unless they pick another, and picking a different space on an existing page moves it. With a single space to choose from, the picker stays hidden.
 
 ## Configuration

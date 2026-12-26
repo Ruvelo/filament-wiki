@@ -116,6 +116,7 @@ return [
         'reader_off' => 'The reader is turned off.',
         'editors_only' => 'Only editors can change the wiki.',
         'page' => 'You can’t change this page.',
+        'delete' => 'Only wiki admins can delete this page.',
     ],
 
     'widgets' => [

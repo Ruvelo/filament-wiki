@@ -132,6 +132,8 @@ class PageResource extends Resource
             'create', 'update', 'delete', 'deleteAny' => match (true) {
                 ! WikiPlugin::get()->userCanEdit($user) => Response::deny(__('filament-wiki::wiki.denied.editors_only')),
                 $page !== null && ! Wiki::can($user, Grant::EDIT, $page) => Response::deny(__('filament-wiki::wiki.denied.page')),
+                // The wiki's `delete_requires_admin` option: only admins delete.
+                $ability === 'delete' && $page !== null && ! Wiki::canDelete($user, $page) => Response::deny(__('filament-wiki::wiki.denied.delete')),
                 default => Response::allow(),
             },
             default => Response::deny(),
