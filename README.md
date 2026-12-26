@@ -29,6 +29,8 @@ php artisan migrate
 
 Then add `WikiPlugin::make()` to your panel (see [Install](#install)). Filament panels need a server, so the [live demo](https://ruvelo.github.io/filament-wiki/) is a gallery of screenshots; [the wiki's own demo](https://ruvelo.github.io/laravel-wiki/) is the real thing.
 
+Built to [the Ruvelo Five](https://ruvelo.github.io/#five): compact, correct, clear, complete, customisable.
+
 ## A quick tour
 
 <img src="art/screenshot-pages.png" alt="The pages table: title, last edited, last editor, revisions and backlinks for each page">
@@ -67,7 +69,9 @@ Then add `WikiPlugin::make()` to your panel (see [Install](#install)). Filament 
 - **History**: every revision with its author and summary, a line diff for each, and Restore, which saves the old version as a new revision (so a restore can be undone too).
 - **Reader**: the page as the wiki renders it, with an outline, what links here, and a button to open it on the public wiki. `[[Links]]` stay in the panel; red links open the create form with the title filled in.
 - **Dashboard widgets**: Recent changes, and Wanted pages: the red links, most linked first, with a button to write each.
-- **Your rules for editing**: the wiki's `wiki-edit` gate by default, or any closure. Everyone who can use the panel can read.
+- **The wiki's spaces and permissions**: the panel shows each user only the pages the wiki lets them read (lists, the reader, history, search, widgets, backlinks), and edits only the pages it lets them edit. A space picker on the editor creates and moves pages between spaces.
+- **Your rules for editing**: the wiki's `wiki-edit` gate by default, or any closure.
+- **Translatable**: every string in the panel comes from a translation file.
 - **Filament 4 and 5**, Laravel 12 and 13. Built from Filament's own components and colours; no Tailwind build step, no custom theme needed.
 - **Safe to render**: the wiki escapes raw HTML and drops `javascript:` links, in the reader, the preview and the diffs.
 - **Coding agents** using [Laravel Boost](https://laravel.com/docs/boost) learn how to register and use the plugin.
@@ -77,7 +81,7 @@ Then add `WikiPlugin::make()` to your panel (see [Install](#install)). Filament 
 - PHP 8.3+
 - Laravel 12 or 13
 - Filament 4 or 5
-- [ruvelo/laravel-wiki](https://github.com/Ruvelo/laravel-wiki) 1.1+ (installed for you)
+- [ruvelo/laravel-wiki](https://github.com/Ruvelo/laravel-wiki) 1.3+ (installed for you)
 
 ## Install
 
@@ -103,7 +107,7 @@ A **Wiki** item appears in the navigation, and two widgets on the dashboard. The
 
 ## Who can edit
 
-By default the panel follows the wiki: **anyone who can use the panel can read, and editing needs the `wiki-edit` gate** (any signed-in user when no gate is defined). Define the gate once and it applies to both the panel and the public wiki:
+By default the panel follows the wiki: **anyone who can use the panel can read the pages the wiki lets them read, and editing needs the `wiki-edit` gate** (any signed-in user when no gate is defined). Define the gate once and it applies to both the panel and the public wiki:
 
 ```php
 Gate::define('wiki-edit', fn ($user) => $user->is_admin);
@@ -116,6 +120,14 @@ WikiPlugin::make()->canEdit(fn ($user) => $user->hasRole('editor'));
 ```
 
 Editing means creating, editing, deleting and restoring. People who can't edit still see the pages, the reader and the history, without the buttons. Model policies for wiki pages are not consulted.
+
+### Spaces and private pages
+
+The panel applies the wiki's [spaces and permissions](https://github.com/Ruvelo/laravel-wiki#spaces-and-permissions) on top of the check above:
+
+- **Reading.** A page in a private space, or one made stricter than its space, is only listed, readable and searchable for the people the wiki lets read it (a `view` grant or more, or the `wiki-admin` gate). Anyone else gets a 404, as on the wiki, and the page's title stays out of Recent changes, Wanted pages, What links here and global search.
+- **Editing.** Editing, deleting and restoring a page also need the wiki's `edit` permission on that page. In a private space that takes an `edit` grant; bulk delete skips the pages someone may not delete.
+- **Spaces.** When a user may add pages to more than one space, the editor shows a *Space* picker; new pages go to the wiki's default space unless they pick another, and picking a different space on an existing page moves it. With a single space to choose from, the picker stays hidden.
 
 ## Configuration
 
@@ -179,6 +191,18 @@ php artisan vendor:publish --tag=filament-wiki-views
 ```
 
 They land in `resources/views/vendor/filament-wiki`: `styles.blade.php` and `diff.blade.php`.
+
+The `<style>` tag carries your [CSP nonce](https://laravel.com/docs/vite#content-security-policy-csp-nonce) when you set one with `Vite::useCspNonce()`, so a strict Content Security Policy doesn't block it.
+
+## Translations
+
+Every label, heading and notification in the panel comes from `lang/en/wiki.php`. To translate or reword them, publish the file:
+
+```
+php artisan vendor:publish --tag=filament-wiki-lang
+```
+
+It lands in `lang/vendor/filament-wiki/en/wiki.php`; copy the `en` folder to your locale (`fr`, `de`…) and translate the values. `navigationLabel()` on the plugin still overrides the menu label.
 
 ## For developers
 

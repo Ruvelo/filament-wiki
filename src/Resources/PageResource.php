@@ -10,7 +10,9 @@ use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Panel;
@@ -27,6 +29,7 @@ use Illuminate\Auth\Access\Response;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 use Ruvelo\FilamentWiki\Resources\PageResource\Pages\CreatePage;
 use Ruvelo\FilamentWiki\Resources\PageResource\Pages\EditPage;
@@ -35,8 +38,11 @@ use Ruvelo\FilamentWiki\Resources\PageResource\Pages\PageHistory;
 use Ruvelo\FilamentWiki\Resources\PageResource\Pages\ReadPage;
 use Ruvelo\FilamentWiki\Support\PanelLinks;
 use Ruvelo\FilamentWiki\WikiPlugin;
+use Ruvelo\Wiki\Access\Access;
+use Ruvelo\Wiki\Models\Grant;
 use Ruvelo\Wiki\Models\Page;
 use Ruvelo\Wiki\Models\Revision;
+use Ruvelo\Wiki\Models\Space;
 use Ruvelo\Wiki\Support\Navigation;
 use Ruvelo\Wiki\Wiki;
 use UnitEnum;
@@ -51,9 +57,15 @@ class PageResource extends Resource
 
     protected static ?string $recordTitleAttribute = 'title';
 
-    protected static ?string $modelLabel = 'page';
+    public static function getModelLabel(): string
+    {
+        return __('filament-wiki::wiki.model');
+    }
 
-    protected static ?string $pluralModelLabel = 'pages';
+    public static function getPluralModelLabel(): string
+    {
+        return __('filament-wiki::wiki.models');
+    }
 
     protected static ?SubNavigationPosition $subNavigationPosition = SubNavigationPosition::Top;
 
@@ -92,10 +104,12 @@ class PageResource extends Resource
     }
 
     /**
-     * Anyone who can use the panel can read the wiki (`view` is the reader
-     * page, so it follows reader()); writing needs the
-     * plugin's canEdit() check (the `wiki-edit` gate by default). Model
-     * policies for wiki pages are not consulted.
+     * Anyone who can use the panel can open the wiki, and sees the pages the
+     * wiki lets them see (spaces, page visibility and grants). `view` is the
+     * reader page, so it follows reader(). Writing needs the plugin's
+     * canEdit() check (the `wiki-edit` gate by default) and, for a page,
+     * the wiki's own `edit` permission on it. Model policies for wiki pages
+     * are not consulted.
      */
     public static function getAuthorizationResponse(string|UnitEnum $action, ?Model $record = null): Response
     {
@@ -105,12 +119,21 @@ class PageResource extends Resource
             default => $action,
         };
 
+        $user = Filament::auth()->user();
+        $page = $record instanceof Page ? $record : null;
+
         return match ($ability) {
             'viewAny' => Response::allow(),
-            'view' => WikiPlugin::get()->hasReader() ? Response::allow() : Response::deny('The reader is turned off.'),
-            'create', 'update', 'delete', 'deleteAny' => WikiPlugin::get()->userCanEdit()
-                ? Response::allow()
-                : Response::deny('Only editors can change the wiki.'),
+            'view' => match (true) {
+                ! WikiPlugin::get()->hasReader() => Response::deny(__('filament-wiki::wiki.denied.reader_off')),
+                $page !== null && ! Wiki::can($user, Grant::VIEW, $page) => Response::denyAsNotFound(),
+                default => Response::allow(),
+            },
+            'create', 'update', 'delete', 'deleteAny' => match (true) {
+                ! WikiPlugin::get()->userCanEdit($user) => Response::deny(__('filament-wiki::wiki.denied.editors_only')),
+                $page !== null && ! Wiki::can($user, Grant::EDIT, $page) => Response::deny(__('filament-wiki::wiki.denied.page')),
+                default => Response::allow(),
+            },
             default => Response::deny(),
         };
     }
@@ -131,8 +154,13 @@ class PageResource extends Resource
                 Page::query()->select('id')->where('slug', $sidebar)->toBase(),
             ));
 
+        // Only pages the panel user may read, as on the wiki itself: lists,
+        // the reader, the editor and global search all start here.
+        $visible = Page::query()->visibleTo(Filament::auth()->user())->select($page->qualifyColumn('id'))->toBase();
+
         /** @var Builder<Page> */
         return parent::getEloquentQuery()
+            ->whereIn($page->qualifyColumn('id'), $visible)
             ->select($page->qualifyColumn('*'))
             ->selectSub($backlinks, 'backlinks_count')
             ->withCount('revisions')
@@ -145,17 +173,25 @@ class PageResource extends Resource
             ->columns(1)
             ->components([
                 TextInput::make('title')
-                    ->label('Title')
+                    ->label(__('filament-wiki::wiki.form.title'))
                     ->required()
                     ->maxLength(255)
                     ->autofocus(fn (string $operation): bool => $operation === 'create')
                     ->default(fn (): string => is_string($title = request()->query('title')) ? $title : '')
                     ->rules([fn (string $operation): Closure => self::titleRule($operation)]),
+                Select::make('space_id')
+                    ->label(__('filament-wiki::wiki.form.space'))
+                    ->options(fn (?Page $record): array => self::spaceOptions($record))
+                    ->default(fn (): ?int => self::defaultSpace()?->id)
+                    ->selectablePlaceholder(false)
+                    ->required()
+                    // One space to choose from is no choice: pages go there.
+                    ->visible(fn (?Page $record): bool => count(self::spaceOptions($record)) > 1),
                 Grid::make(['default' => 1, 'lg' => 2])
                     ->schema([
                         MarkdownEditor::make('body')
-                            ->label('Text')
-                            ->helperText(new HtmlString('Link to other pages with <code>[[Page title]]</code>. Add <code>[TOC]</code> for a table of contents.'))
+                            ->label(__('filament-wiki::wiki.form.text'))
+                            ->helperText(new HtmlString(__('filament-wiki::wiki.form.text_help')))
                             ->toolbarButtons([
                                 ['bold', 'italic', 'strike', 'link'],
                                 ['heading'],
@@ -165,18 +201,18 @@ class PageResource extends Resource
                             ])
                             ->minHeight('24rem')
                             ->live(debounce: 600),
-                        Section::make('Preview')
+                        Section::make(__('filament-wiki::wiki.form.preview'))
                             ->compact()
                             ->extraAttributes(['class' => 'fi-wiki-preview'])
                             ->schema([
-                                Html::make(fn (Get $get): HtmlString => self::prose((string) $get('body'), 'Nothing to preview yet.')),
+                                Html::make(fn (Get $get): HtmlString => self::prose((string) $get('body'), __('filament-wiki::wiki.form.nothing_to_preview'))),
                             ]),
                     ]),
                 TextInput::make('summary')
-                    ->label('Edit summary')
+                    ->label(__('filament-wiki::wiki.form.summary'))
                     ->maxLength(255)
-                    ->placeholder(fn (string $operation): string => $operation === 'create' ? 'Created page' : 'What did you change?')
-                    ->helperText('Shown in the page history.'),
+                    ->placeholder(fn (string $operation): string => $operation === 'create' ? __('filament-wiki::wiki.form.summary_placeholder_create') : __('filament-wiki::wiki.form.summary_placeholder_edit'))
+                    ->helperText(__('filament-wiki::wiki.form.summary_help')),
             ]);
     }
 
@@ -185,25 +221,25 @@ class PageResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('title')
-                    ->label('Title')
+                    ->label(__('filament-wiki::wiki.table.title'))
                     ->weight('medium')
                     ->searchable(['title', 'body'])
                     ->sortable(),
                 TextColumn::make('updated_at')
-                    ->label('Last edited')
+                    ->label(__('filament-wiki::wiki.table.last_edited'))
                     ->since()
                     ->dateTimeTooltip()
                     ->sortable(),
                 TextColumn::make('author')
-                    ->label('By')
+                    ->label(__('filament-wiki::wiki.table.by'))
                     ->state(fn (Page $record): ?string => self::latestRevision($record)?->authorName())
-                    ->placeholder('Unknown'),
+                    ->placeholder(__('filament-wiki::wiki.table.unknown')),
                 TextColumn::make('revisions_count')
-                    ->label('Revisions')
+                    ->label(__('filament-wiki::wiki.table.revisions'))
                     ->numeric()
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('revisions_count', $direction === 'desc' ? 'desc' : 'asc')),
                 TextColumn::make('backlinks_count')
-                    ->label('Backlinks')
+                    ->label(__('filament-wiki::wiki.table.backlinks'))
                     ->numeric()
                     ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('backlinks_count', $direction === 'desc' ? 'desc' : 'asc')),
             ])
@@ -220,11 +256,12 @@ class PageResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     // One by one, so the wiki's PageDeleted event fires for each.
-                    DeleteBulkAction::make()->fetchSelectedRecords(),
+                    DeleteBulkAction::make()->fetchSelectedRecords()
+                        ->authorizeIndividualRecords(fn (Page $record): Response => static::getAuthorizationResponse('delete', $record)),
                 ]),
             ])
-            ->emptyStateHeading('The wiki is empty')
-            ->emptyStateDescription('Write the first page.');
+            ->emptyStateHeading(__('filament-wiki::wiki.table.empty_heading'))
+            ->emptyStateDescription(__('filament-wiki::wiki.table.empty_description'));
     }
 
     public static function getPages(): array
@@ -272,8 +309,10 @@ class PageResource extends Resource
     /**
      * Rendered Markdown in Filament's prose styles.
      */
-    public static function prose(string $markdown, string $empty = 'This page is empty.'): HtmlString
+    public static function prose(string $markdown, ?string $empty = null): HtmlString
     {
+        $empty ??= __('filament-wiki::wiki.table.page_empty');
+
         $html = trim($markdown) === ''
             ? '<p class="fi-wiki-empty">'.e($empty).'</p>'
             : static::render($markdown);
@@ -300,16 +339,66 @@ class PageResource extends Resource
         return $revision instanceof Revision ? $revision : null;
     }
 
+    /**
+     * Spaces the panel user may add pages to, by name.
+     *
+     * @return Collection<int, Space>
+     */
+    public static function editableSpaces(): Collection
+    {
+        return app(Access::class)->editableSpaces(Filament::auth()->user());
+    }
+
+    /**
+     * Where a new page goes when no space is picked: the wiki's default
+     * space if the user may write there, else the first one they may.
+     */
+    public static function defaultSpace(): ?Space
+    {
+        $spaces = self::editableSpaces();
+
+        return $spaces->firstWhere('id', Space::default()->id) ?? $spaces->first();
+    }
+
+    /**
+     * The space picker's choices, plus the page's own space when the user
+     * may edit the page but not add pages there (so saving keeps it).
+     *
+     * @return array<int, string>
+     */
+    public static function spaceOptions(?Page $page = null): array
+    {
+        $options = [];
+        $editable = self::editableSpaces();
+
+        if ($page?->space !== null && ! $editable->contains('id', $page->space->id)) {
+            $options[$page->space->id] = self::spaceLabel($page->space);
+        }
+
+        foreach ($editable as $space) {
+            $options[$space->id] = self::spaceLabel($space);
+        }
+
+        return $options;
+    }
+
+    private static function spaceLabel(Space $space): string
+    {
+        return $space->visibility === Space::PUBLIC
+            ? $space->name
+            : __('filament-wiki::wiki.form.space_option', ['name' => $space->name, 'visibility' => __('filament-wiki::wiki.visibility.'.$space->visibility)]);
+    }
+
     private static function titleRule(string $operation): Closure
     {
         return function (string $attribute, mixed $value, Closure $fail) use ($operation): void {
             $slug = Page::slugFor(trim((string) $value));
 
             if ($slug === '') {
-                $fail('A page title needs at least one letter or number.');
+                $fail(__('filament-wiki::wiki.form.title_needs_letter'));
             } elseif ($operation === 'create' && Page::query()->where('slug', $slug)->exists()) {
                 // Renaming keeps a page's slug, so only new pages can clash.
-                $fail('A page with this title already exists.');
+                $fail(__('filament-wiki::wiki.form.title_taken'));
             }
         };
     }

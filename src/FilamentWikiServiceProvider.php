@@ -14,6 +14,7 @@ class FilamentWikiServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'filament-wiki');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'filament-wiki');
 
         // The pages table shows who edited each page last, in one query.
         if (! method_exists(Page::class, 'latestRevision')) {
@@ -24,6 +25,10 @@ class FilamentWikiServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../resources/views' => resource_path('views/vendor/filament-wiki'),
             ], 'filament-wiki-views');
+
+            $this->publishes([
+                __DIR__.'/../lang' => $this->app->langPath('vendor/filament-wiki'),
+            ], 'filament-wiki-lang');
         }
     }
 }

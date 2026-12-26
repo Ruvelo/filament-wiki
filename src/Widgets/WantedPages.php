@@ -29,27 +29,27 @@ class WantedPages extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Wanted pages')
-            ->description('Linked to, but not written yet.')
+            ->heading(__('filament-wiki::wiki.widgets.wanted'))
+            ->description(__('filament-wiki::wiki.widgets.wanted_description'))
             ->records(fn (): array => Wanted::top($this->limit))
             ->paginated(false)
             ->columns([
                 TextColumn::make('title')
-                    ->label('Page')
+                    ->label(__('filament-wiki::wiki.widgets.page'))
                     ->weight('medium')
                     ->color('danger'),
                 TextColumn::make('links')
-                    ->label('Linked from')
-                    ->formatStateUsing(fn (int $state): string => $state.' '.str('page')->plural($state)),
+                    ->label(__('filament-wiki::wiki.widgets.linked_from'))
+                    ->formatStateUsing(fn (int $state): string => trans_choice('filament-wiki::wiki.widgets.linked_from_count', $state)),
             ])
             ->recordActions([
                 Action::make('write')
-                    ->label('Write it')
+                    ->label(__('filament-wiki::wiki.actions.write_it'))
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->url(fn (array $record): string => PageResource::getUrl('create', ['title' => $record['title']]))
                     ->visible(fn (): bool => PageResource::canCreate()),
             ])
-            ->emptyStateHeading('No red links')
-            ->emptyStateDescription('Every link goes to a page that exists.');
+            ->emptyStateHeading(__('filament-wiki::wiki.widgets.wanted_empty_heading'))
+            ->emptyStateDescription(__('filament-wiki::wiki.widgets.wanted_empty_description'));
     }
 }

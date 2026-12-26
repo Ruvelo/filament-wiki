@@ -24,7 +24,7 @@ class CreatePage extends CreateRecord
 
     public function getTitle(): string
     {
-        return 'New page';
+        return __('filament-wiki::wiki.pages.create');
     }
 
     /**
@@ -36,16 +36,31 @@ class CreatePage extends CreateRecord
         $body = str_replace("\r\n", "\n", (string) ($data['body'] ?? ''));
         $summary = trim((string) ($data['summary'] ?? ''));
 
+        $space = isset($data['space_id'])
+            ? PageResource::editableSpaces()->firstWhere('id', (int) $data['space_id'])
+            : PageResource::defaultSpace();
+
+        if ($space === null) {
+            Notification::make()
+                ->danger()
+                ->title(__('filament-wiki::wiki.notifications.not_created'))
+                ->body(__('filament-wiki::wiki.notifications.space_denied'))
+                ->persistent()
+                ->send();
+
+            throw new Halt;
+        }
+
         try {
-            $page = Page::draft($title);
-            $page->commit($title, $body, $summary === '' ? 'Created page' : $summary, Filament::auth()->user());
+            $page = Page::draft($title, $space);
+            $page->commit($title, $body, $summary === '' ? __('filament-wiki::wiki.summary.created') : $summary, Filament::auth()->user());
         } catch (InvalidTitle|PageAlreadyExists|UniqueConstraintViolationException) {
             // Validation catches these first; this is someone else creating
             // the same page while the form was being saved.
             Notification::make()
                 ->danger()
-                ->title('The page wasn’t created')
-                ->body('A page with this title was created a moment ago. Change the title, or edit that page instead.')
+                ->title(__('filament-wiki::wiki.notifications.not_created'))
+                ->body(__('filament-wiki::wiki.notifications.created_meanwhile'))
                 ->persistent()
                 ->send();
 
@@ -57,7 +72,7 @@ class CreatePage extends CreateRecord
 
     protected function getCreatedNotificationTitle(): ?string
     {
-        return 'Page created';
+        return __('filament-wiki::wiki.notifications.created');
     }
 
     protected function getRedirectUrl(): string

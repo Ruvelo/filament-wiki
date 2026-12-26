@@ -27,7 +27,7 @@ return $panel
 @endverbatim
 
 - Read the panel's configuration with `WikiPlugin::get()` (the instance registered on the current panel), e.g. `WikiPlugin::get()->userCanEdit($user)`.
-- Who can edit: by default `Ruvelo\Wiki\Wiki::canEdit($user)`, i.e. the `wiki-edit` gate (any signed-in user when no gate is defined). Change it with `canEdit()` or by defining the gate, not with a policy: the resource ignores model policies for wiki pages. Reading needs only panel access.
+- Who can edit: by default `Ruvelo\Wiki\Wiki::canEdit($user)`, i.e. the `wiki-edit` gate (any signed-in user when no gate is defined). Change it with `canEdit()` or by defining the gate, not with a policy: the resource ignores model policies for wiki pages. On top of that the wiki's spaces and permissions apply: the panel lists and opens only pages `Wiki::can($user, 'view', $page)` allows (its queries use `Page::query()->visibleTo($user)`), and editing or deleting a page also needs `Wiki::can($user, 'edit', $page)`. Query pages for a panel user the same way.
 - URLs, with the default panel path and slug: `/admin/wiki` (pages), `/admin/wiki/_/new?title=` (create, title prefilled), `/admin/wiki/{page}` (reader), `/admin/wiki/{page}/edit`, `/admin/wiki/{page}/history`, where `{page}` is the page's slug. Build URLs with `Ruvelo\FilamentWiki\Resources\PageResource::getUrl('view', ['record' => $page])`.
 
 ### Saving

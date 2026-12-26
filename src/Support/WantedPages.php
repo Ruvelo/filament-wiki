@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ruvelo\FilamentWiki\Support;
 
+use Filament\Facades\Filament;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Ruvelo\Wiki\Models\Page;
 use Ruvelo\Wiki\Support\WikiLinks;
 
@@ -22,9 +24,12 @@ final class WantedPages
         $page = new Page;
         $links = Page::linksTable();
 
+        // Links from pages the user may read only: a red link in a private
+        // page would tell others what it's about.
         $rows = $page->getConnection()->table($links)
             ->select('target_slug')
             ->selectRaw('count(distinct page_id) as links')
+            ->whereIn('page_id', self::visiblePageIds())
             ->whereNotIn('target_slug', Page::query()->select('slug')->toBase())
             ->groupBy('target_slug')
             ->orderByDesc('links')
@@ -48,6 +53,11 @@ final class WantedPages
         return $wanted;
     }
 
+    private static function visiblePageIds(): QueryBuilder
+    {
+        return Page::query()->visibleTo(Filament::auth()->user())->select('id')->toBase();
+    }
+
     /**
      * Titles as the linking pages spell them: [[On-call rota]] rather than
      * "On call rota" guessed from the slug.
@@ -62,6 +72,7 @@ final class WantedPages
         }
 
         $bodies = Page::query()
+            ->visibleTo(Filament::auth()->user())
             ->whereIn('id', (new Page)->getConnection()->table(Page::linksTable())->whereIn('target_slug', $slugs)->select('page_id'))
             ->pluck('body');
 
