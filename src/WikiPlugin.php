@@ -34,7 +34,7 @@ class WikiPlugin implements Plugin
 
     protected string|UnitEnum|Closure|null $navigationGroup = null;
 
-    protected string|Closure $navigationLabel = 'Wiki';
+    protected string|Closure|null $navigationLabel = null;
 
     protected string|BackedEnum|Htmlable|Closure|null $navigationIcon = Heroicon::OutlinedBookOpen;
 
@@ -115,7 +115,7 @@ class WikiPlugin implements Plugin
 
     public function getNavigationLabel(): string
     {
-        return (string) $this->evaluate($this->navigationLabel);
+        return (string) ($this->evaluate($this->navigationLabel) ?? __('filament-wiki::wiki.navigation'));
     }
 
     public function navigationIcon(string|BackedEnum|Htmlable|Closure|null $icon): static

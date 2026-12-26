@@ -1,4 +1,4 @@
-<style>
+<style @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
     /* ruvelo/filament-wiki: only what Filament's theme has no class for. */
     .fi-wiki-prose .heading-permalink { margin-inline-start: .4em; color: var(--gray-400); font-weight: 400; text-decoration: none; opacity: 0; }
     .fi-wiki-prose :is(h1, h2, h3, h4, h5, h6):hover .heading-permalink,

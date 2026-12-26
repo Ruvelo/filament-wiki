@@ -24,12 +24,12 @@ class ListPages extends ListRecords
     {
         return [
             Action::make('openWiki')
-                ->label('Open the wiki')
+                ->label(__('filament-wiki::wiki.actions.open_wiki'))
                 ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
                 ->color('gray')
                 ->url(fn (): string => route('wiki.home'), shouldOpenInNewTab: true)
                 ->visible(fn (): bool => WikiPlugin::get()->hasPublicLink()),
-            CreateAction::make()->label('New page'),
+            CreateAction::make()->label(__('filament-wiki::wiki.actions.new_page')),
         ];
     }
 }

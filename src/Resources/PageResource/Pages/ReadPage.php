@@ -6,6 +6,7 @@ namespace Ruvelo\FilamentWiki\Resources\PageResource\Pages;
 
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Facades\Filament;
 use Filament\Resources\Pages\Concerns\InteractsWithRecord;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Schemas\Components\Grid;
@@ -31,7 +32,10 @@ class ReadPage extends ResourcePage
 
     protected static string $resource = PageResource::class;
 
-    protected static ?string $navigationLabel = 'Read';
+    public static function getNavigationLabel(): string
+    {
+        return __('filament-wiki::wiki.pages.read_nav');
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedBookOpen;
 
@@ -71,14 +75,18 @@ class ReadPage extends ResourcePage
         $page = $this->page();
         $author = $page->revisions()->with('author')->first()?->authorName();
 
-        return 'Last edited '.$page->updated_at->diffForHumans().($author === null ? '' : ' by '.$author);
+        $when = $page->updated_at->diffForHumans();
+
+        return $author === null
+            ? __('filament-wiki::wiki.pages.last_edited', ['when' => $when])
+            : __('filament-wiki::wiki.pages.last_edited_by', ['when' => $when, 'author' => $author]);
     }
 
     protected function getHeaderActions(): array
     {
         return [
             Action::make('openOnWiki')
-                ->label('Open on the wiki')
+                ->label(__('filament-wiki::wiki.actions.open_on_wiki'))
                 ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
                 ->color('gray')
                 ->url(fn (): string => route('wiki.show', $this->page()->slug), shouldOpenInNewTab: true)
@@ -91,7 +99,7 @@ class ReadPage extends ResourcePage
         $page = $this->page();
         $prose = PageResource::prose($page->body);
         $outline = Navigation::outline($prose->toHtml());
-        $backlinks = $page->backlinks()->orderBy('title')->get(['id', 'title', 'slug']);
+        $backlinks = $page->backlinks()->visibleTo(Filament::auth()->user())->orderBy('title')->get(['id', 'title', 'slug']);
         $hasAside = count($outline) > 1 || $backlinks->isNotEmpty();
 
         return $schema->components([
@@ -100,7 +108,7 @@ class ReadPage extends ResourcePage
                     ->schema([Html::make($prose)])
                     ->columnSpan(['default' => 1, 'lg' => $hasAside ? 3 : 4]),
                 Group::make([
-                    Section::make('On this page')
+                    Section::make(__('filament-wiki::wiki.pages.on_this_page'))
                         ->compact()
                         ->schema([Html::make($this->list(array_map(fn (array $heading): array => [
                             'url' => '#'.$heading['id'],
@@ -108,7 +116,7 @@ class ReadPage extends ResourcePage
                             'sub' => $heading['level'] === 3,
                         ], $outline)))])
                         ->visible(count($outline) > 1),
-                    Section::make('What links here')
+                    Section::make(__('filament-wiki::wiki.pages.what_links_here'))
                         ->compact()
                         ->schema([Html::make($this->list($backlinks->map(fn (Page $backlink): array => [
                             'url' => (string) PageResource::pageUrl($backlink->slug),

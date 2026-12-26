@@ -17,6 +17,7 @@ use Ruvelo\FilamentWiki\Resources\PageResource;
 use Ruvelo\FilamentWiki\WikiPlugin;
 use Ruvelo\Wiki\Exceptions\EditConflict;
 use Ruvelo\Wiki\Models\Page;
+use Ruvelo\Wiki\Models\Space;
 
 /**
  * @property-read Page $record
@@ -25,7 +26,10 @@ class EditPage extends EditRecord
 {
     protected static string $resource = PageResource::class;
 
-    protected static ?string $navigationLabel = 'Edit';
+    public static function getNavigationLabel(): string
+    {
+        return __('filament-wiki::wiki.pages.edit_nav');
+    }
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPencilSquare;
 
@@ -38,7 +42,7 @@ class EditPage extends EditRecord
 
     public function getTitle(): string
     {
-        return 'Edit “'.$this->page()->title.'”';
+        return __('filament-wiki::wiki.pages.edit', ['title' => $this->page()->title]);
     }
 
     protected function afterFill(): void
@@ -56,8 +60,14 @@ class EditPage extends EditRecord
         $body = str_replace("\r\n", "\n", (string) ($data['body'] ?? ''));
         $summary = trim((string) ($data['summary'] ?? ''));
 
+        $moved = $this->move($record, isset($data['space_id']) ? (int) $data['space_id'] : null);
+
         if ($record->isUnchanged($title, $body)) {
-            Notification::make()->title('No changes to save')->info()->send();
+            if ($moved !== null) {
+                return $record;
+            }
+
+            Notification::make()->title(__('filament-wiki::wiki.notifications.no_changes'))->info()->send();
 
             throw new Halt;
         }
@@ -68,8 +78,8 @@ class EditPage extends EditRecord
             // The form keeps the editor's text, so nothing is lost.
             Notification::make()
                 ->danger()
-                ->title('Someone else edited this page')
-                ->body('They saved while you were working on it, so your changes weren’t saved. Copy your text, reload the page, and apply your changes again.')
+                ->title(__('filament-wiki::wiki.notifications.conflict_title'))
+                ->body(__('filament-wiki::wiki.notifications.conflict_body'))
                 ->persistent()
                 ->send();
 
@@ -84,7 +94,7 @@ class EditPage extends EditRecord
 
     protected function getSavedNotificationTitle(): ?string
     {
-        return 'Page saved';
+        return __('filament-wiki::wiki.notifications.saved');
     }
 
     protected function getRedirectUrl(): ?string
@@ -98,12 +108,36 @@ class EditPage extends EditRecord
     {
         return [
             DeleteAction::make()
-                ->label('Delete page')
-                ->modalHeading(fn (): string => 'Delete “'.$this->page()->title.'”?')
-                ->modalDescription('The page and its whole history are deleted. Links to it turn red.')
-                ->modalSubmitActionLabel('Delete page')
-                ->successNotificationTitle('Page deleted'),
+                ->label(__('filament-wiki::wiki.actions.delete_page'))
+                ->modalHeading(fn (): string => __('filament-wiki::wiki.actions.delete_heading', ['title' => $this->page()->title]))
+                ->modalDescription(__('filament-wiki::wiki.actions.delete_description'))
+                ->modalSubmitActionLabel(__('filament-wiki::wiki.actions.delete_page'))
+                ->successNotificationTitle(__('filament-wiki::wiki.notifications.deleted')),
         ];
+    }
+
+    /**
+     * Move the page to another space the user may add pages to. Only a
+     * different space counts as a move, so someone allowed to edit just
+     * this page can still save it where it is.
+     */
+    private function move(Page $page, ?int $spaceId): ?Space
+    {
+        if ($spaceId === null || $spaceId === $page->space_id) {
+            return null;
+        }
+
+        $space = PageResource::editableSpaces()->firstWhere('id', $spaceId);
+
+        if ($space === null) {
+            Notification::make()->danger()->title(__('filament-wiki::wiki.notifications.space_denied'))->send();
+
+            throw new Halt;
+        }
+
+        $page->space()->associate($space)->save();
+
+        return $space;
     }
 
     private function page(): Page

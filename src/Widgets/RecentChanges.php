@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Ruvelo\FilamentWiki\Widgets;
 
+use Filament\Facades\Filament;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Filament\Widgets\TableWidget;
 use Illuminate\Database\Eloquent\Builder;
 use Ruvelo\FilamentWiki\Resources\PageResource;
+use Ruvelo\Wiki\Models\Page;
 use Ruvelo\Wiki\Models\Revision;
 
 /**
@@ -30,8 +32,11 @@ class RecentChanges extends TableWidget
     public function table(Table $table): Table
     {
         return $table
-            ->heading('Recent changes')
+            ->heading(__('filament-wiki::wiki.widgets.recent'))
+            // Only saves to pages the user may see: a private page's title
+            // stays private.
             ->query(fn (): Builder => Revision::query()
+                ->whereIn('page_id', Page::query()->visibleTo(Filament::auth()->user())->select('id')->toBase())
                 ->with(['page:id,title,slug', 'author'])
                 ->select(['id', 'page_id', 'title', 'summary', 'user_id', 'created_at'])
                 ->orderByDesc('id')
@@ -39,20 +44,20 @@ class RecentChanges extends TableWidget
             ->paginated(false)
             ->columns([
                 TextColumn::make('page.title')
-                    ->label('Page')
+                    ->label(__('filament-wiki::wiki.widgets.page'))
                     ->weight('medium')
                     ->description(fn (Revision $record): ?string => $record->summary),
                 TextColumn::make('author')
-                    ->label('By')
+                    ->label(__('filament-wiki::wiki.widgets.by'))
                     ->state(fn (Revision $record): ?string => $record->authorName())
-                    ->placeholder('Unknown'),
+                    ->placeholder(__('filament-wiki::wiki.widgets.unknown')),
                 TextColumn::make('created_at')
-                    ->label('When')
+                    ->label(__('filament-wiki::wiki.widgets.when'))
                     ->since()
                     ->dateTimeTooltip(),
             ])
             ->recordUrl(fn (Revision $record): ?string => $record->page === null ? null : PageResource::pageUrl($record->page->slug))
-            ->emptyStateHeading('No changes yet')
-            ->emptyStateDescription('Edits to the wiki show up here.');
+            ->emptyStateHeading(__('filament-wiki::wiki.widgets.recent_empty_heading'))
+            ->emptyStateDescription(__('filament-wiki::wiki.widgets.recent_empty_description'));
     }
 }
