@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-26
+
+### Fixed
+
+- Deleting a page follows laravel-wiki 1.4's `delete_requires_admin` option: when the wiki turns it on, only wiki admins can delete pages from the panel (the delete action, bulk delete and the edit page's delete button). With the option off, the default, nothing changes. Requires laravel-wiki ^1.4.
+
 ## [1.1.0] - 2026-12-26
 
 ### Fixed
